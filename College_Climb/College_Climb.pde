@@ -10,7 +10,11 @@
 //
 // Save this file in a folder called College_Climb.
 // ============================================================
-// hello world
+
+
+import processing.sound.*;
+
+SoundFile backgroundMusic;
 
 final int TOTAL_HOURS = 168;
 final int MAX_WEEKS = 15;
@@ -95,6 +99,11 @@ void setup() {
   platformImg = loadImage("platform_.png");
   coinImg     = loadImage("coin_.png");
   resetGame();
+  
+  backgroundMusic = new SoundFile(this, "song.mp3");
+
+  backgroundMusic.amp(0.15);
+  backgroundMusic.loop();
     
   coin = loadImage("coin.png");
   player = loadImage("player.png");
