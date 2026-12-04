@@ -11,6 +11,20 @@
 // Save this file in a folder called College_Climb.
 // ============================================================
 
+/** Devs: Jason Porter(jporter4@umbc.edu), Jesse Cook(jcook9@umbc.edu), Malachi Evans(mevans6@umbc.edu), Moses Nelson(ox07490@umbc.edu), Yonatan Negatu(yonatan1@umbc.edu)
+
+**date 12/07/26
+
+**class: COMP101 4101
+
+** input wasd and arrow keys
+
+** description: adjust the hours you spend on specific activities, which will adjust your stats
+
+** these stats affect how you perform in your platformer
+
+**/
+
 
 import processing.sound.*;
 
@@ -384,6 +398,9 @@ void drawPlatformer() {
   text("Week " + intWeeks + "  -  Level " + (currentLevel + 1) + " of " + levelPlats.length + "   Coins this week: " + coinsThisWeek, 15, 12);
   textSize(14);
   text("Move: LEFT / RIGHT arrows    Jump: UP arrow or SPACE    Reach the flag!", 15, 38);
+  textAlign(RIGHT, TOP);
+  textSize(20);
+  text("Time left " + levelTime, 700, 15);
 }
 
 // applies gravity, walking, ground + platform collision
@@ -587,16 +604,49 @@ void drawButton(String label, float x, float y, float w, float h, int ts) {
   text(label, x + w / 2, y + h / 2 - 2);
 }
 
-// function that calculates the time the player has in the level
-void time(int happiness){
-  int timeLimit =  (happiness/3)- 5;
-  int ellapsedTime = (millis()-startTime)/1000;
-  int levelTime = timeLimit - ellapsedTime;
-  if (levelTime <= 0) {
-    println("you lost");
-  
+//function that progress the player when the level time runs out
+void timeUp() {
+  // Stop player movement
+  walkL = false;
+  walkR = false;
+
+  // Decrease stats by a set amount
+  intHappiness = max(0, intHappiness - 15);
+  intHealth = max(0, intHealth - 10);
+  intGrades = max(0, intGrades - 20);
+  intMoney = max(0, intMoney - 30);
+
+  // Set up summary screen
+  summaryLines = new String[6];
+  summaryLines[0] = "Time ran out!";
+  summaryLines[1] = "Happiness: -15";
+  summaryLines[2] = "Health: -10";
+  summaryLines[3] = "Grades: -20";
+  summaryLines[4] = "Money: -$30";
+
+  // Check whether the player lost
+  if (intHealth <= 0 || intHappiness <= 0 || intGrades < 30) {
+    gameOver = true;
+    won = false;
+    endMessage = "You ran out of time too many times!";
   }
-  
+
+  // Move to summary screen
+  screen = "summary";
+}
+
+// function that calculates if the time the player has for a level
+void time(int happiness) {
+  int timeLimit = (happiness / 3) - 5;
+
+  int elapsedTime = (millis() - startTime) / 1000;
+
+  levelTime = timeLimit - elapsedTime;
+
+  if (levelTime <= 0) {
+    timeUp();
+    return;
+  }
+
   println(levelTime);
-  
 }
