@@ -1,18 +1,42 @@
+// ============================================================
 // THE COLLEGE CLIMB
-// A game about surviving 15 weeks of college. Each week you
-// split your 168 hours between sleep, classes, study, work,
-// and friends, then play two platforming levels to reach the
-// next camp up the mountain. Your choices change your grades,
-// happiness, health, and money, and coins you collect earn
-// extra cash. Random SURPRISE EXAM levels can pop up with a
-// 15-second timer: pass for bonus grades, fail and lose some.
-// Keep your stats up and reach the summit in week 15 to win!
+// Plan your 168 hours each week, then climb to the next camp
+// in a platforming level (2 levels, stored in arrays).
+// ============================================================
+
+/** Devs: Jason Porter(jporter4@umbc.edu), Jesse Cook(jcook9@umbc.edu), Malachi Evans(mevans6@umbc.edu), Moses Nelson(ox07490@umbc.edu), Yonatan Negatu(yonatan1@umbc.edu)
+
+**date 12/07/26
+
+**class: COMP101 4101
+
+** input wasd and arrow keys
+
+** description: adjust the hours you spend on specific activities, which will adjust your stats
+
+** these stats affect how you perform in your platformer
+
+** collectibles: homework (grades), party (happiness), food (health),
+   coin (money) and sleep (health + happiness) spawn at random on each
+   level. The lower a stat is, the more likely its collectible spawns.
+
+**/
+
+
+import processing.sound.*;
 
 final int TOTAL_HOURS = 168;
 final int MAX_WEEKS = 15;
 
-// ---------- game state ----------
-String screen = "start";   // start, planner, platformer, examIntro, summary, end
+SoundFile backgroundMusic;
+PImage mountainImg, playerImg, platformImg, coinImg;
+PImage imgStart, imgOther;
+PImage coin, homework, food, player, sleep, party;
+
+int startTime;
+float levelTime;
+String screen = "start";
+
 int intWeeks, intGrades, intHappiness, intHealth, intMoney, brokeWeeks;
 int[] hours = new int[5];
 String[] labels = {"Sleep / self-care", "Classes", "Study", "Work", "Friends / free time"};
@@ -21,13 +45,8 @@ int intplayerX, intplayerY;
 boolean gameOver = false;
 boolean won = false;
 String endMessage = "";
-String[] summaryLines = new String[7];
+String[] summaryLines = new String[8];
 
-// ---------- images ----------
-PImage mountainImg, playerImg, platformImg, coinImg;
-PImage imgStart, imgOther;   // embedded backgrounds
-
-// ---------- platformer: movement ----------
 float charX, charY;
 int charLength = 40;
 int charHeight = 40;
@@ -40,93 +59,102 @@ boolean onGround = false;
 boolean walkL = false;
 boolean walkR = false;
 
-// ---------- platformer: level data (ARRAYS) ----------
+// ---------- bonus collectibles ----------
+// types: 0 homework (grades), 1 party (happiness), 2 food (health),
+//        3 coin (money), 4 sleep (health + happiness)
+final int B_GRADES = 0;
+final int B_HAPPY  = 1;
+final int B_HEALTH = 2;
+final int B_MONEY  = 3;
+final int B_SLEEP  = 4;
+final int MAX_BONUS = 3;                 // most bonus items on one level
+String[] bonusNames = {"homework", "party", "food", "coin", "sleep"};
+
+float gradesChance;
+float happinessChance;
+float healthChance;
+float moneyChance;
+float sleepChance;
+
+int[] bonusType = new int[MAX_BONUS];
+int[] bonusX = new int[MAX_BONUS];
+int[] bonusY = new int[MAX_BONUS];
+boolean[] bonusGot = new boolean[MAX_BONUS];
+int bonusCount = 0;
+int[] bonusPicked = new int[5];          // how many of each this week
+
+String pickupMsg = "";
+int pickupTimer = 0;
+int pickupCol = 0;
+
 int[][][] levelPlats = {
-  { // LEVEL 1
+  {
     {150, 470, 120, 20},
     {320, 400, 120, 20},
     {500, 330, 120, 20},
     {650, 260, 120, 20}
   },
-  { // LEVEL 2
+  {
     {100, 480, 100, 20},
-    {260, 420,  90, 20},
-    { 80, 340,  90, 20},
-    {250, 270,  90, 20},
-    {430, 330,  90, 20},
-    {590, 260,  90, 20},
+    {260, 420, 90, 20},
+    {80, 340, 90, 20},
+    {250, 270, 90, 20},
+    {430, 330, 90, 20},
+    {590, 260, 90, 20},
     {680, 170, 100, 20}
   }
 };
 
 int[][][] levelCoins = {
-  { {190, 430}, {360, 360}, {540, 290}, {670, 220}, {420, 510} },
-  { {130, 440}, {290, 380}, {110, 300}, {280, 230}, {460, 290}, {620, 220} }
+  {{190, 430}, {360, 360}, {540, 290}, {670, 220}, {420, 510}},
+  {{130, 440}, {290, 380}, {110, 300}, {280, 230}, {460, 290}, {620, 220}}
 };
 
-int[][] levelGoal  = { {730, 200}, {740, 110} };
-int[][] levelStart = { {50, 510}, {50, 510} };
+int[][] levelGoal = {{730, 200}, {740, 110}};
+int[][] levelStart = {{50, 510}, {50, 510}};
 
-// ---------- SURPRISE EXAM LEVELS (ARRAYS) ----------
 String[] examNames = {"Midterm", "Pop Quiz", "Final Exam", "Lab Practical"};
-int[] examSeconds  = {15, 15, 15, 15};   // time limit for each exam
+int[] examSeconds = {10, 10, 10, 10};
 
 int[][][] examPlats = {
-  { // EXAM 1: Midterm (staircase)
-    {120, 480, 100, 20},
-    {260, 420, 100, 20},
-    {400, 360, 100, 20},
-    {540, 300, 100, 20},
-    {670, 240, 100, 20}
+  {
+    {120, 480, 100, 20}, {260, 420, 100, 20}, {400, 360, 100, 20},
+    {540, 300, 100, 20}, {670, 240, 100, 20}
   },
-  { // EXAM 2: Pop Quiz (zig-zag)
-    {100, 470, 90, 20},
-    {250, 400, 90, 20},
-    {100, 330, 90, 20},
-    {250, 260, 90, 20},
-    {420, 200, 90, 20},
-    {580, 260, 90, 20},
+  {
+    {100, 470, 90, 20}, {250, 400, 90, 20}, {100, 330, 90, 20},
+    {250, 260, 90, 20}, {420, 200, 90, 20}, {580, 260, 90, 20},
     {690, 190, 90, 20}
   },
-  { // EXAM 3: Final Exam (small platforms)
-    {130, 490, 70, 20},
-    {280, 450, 70, 20},
-    {430, 410, 70, 20},
-    {580, 370, 70, 20},
-    {700, 310, 80, 20},
-    {560, 250, 70, 20},
+  {
+    {130, 490, 70, 20}, {280, 450, 70, 20}, {430, 410, 70, 20},
+    {580, 370, 70, 20}, {700, 310, 80, 20}, {560, 250, 70, 20},
     {690, 190, 90, 20}
   },
-  { // EXAM 4: Lab Practical (tall climb)
-    {150, 470, 200, 20},
-    {420, 410,  60, 20},
-    {560, 340,  60, 20},
-    {680, 270,  70, 20},
-    {540, 200,  60, 20},
-    {680, 130, 100, 20}
+  {
+    {150, 470, 200, 20}, {420, 410, 60, 20}, {560, 340, 60, 20},
+    {680, 270, 70, 20}, {540, 200, 60, 20}, {680, 130, 100, 20}
   }
 };
-int[][][] examCoins = { {}, {}, {}, {} };   // no coins in exams
-int[][] examGoal  = { {730, 180}, {740, 130}, {740, 130}, {740, 70} };
-int[][] examStart = { {50, 510}, {50, 510}, {50, 510}, {50, 510} };
+
+int[][][] examCoins = {{}, {}, {}, {}};
+int[][] examGoal = {{730, 180}, {740, 130}, {740, 130}, {740, 70}};
+int[][] examStart = {{50, 510}, {50, 510}, {50, 510}, {50, 510}};
 
 boolean inExam = false;
 int examIdx = 0;
-int examTimeLeft = 0;          // in frames
-int pendingNext = 0;           // regular level to go to after the exam
+int examTimeLeft = 0;
+int pendingNext = 0;
 boolean examDoneThisWeek = false;
 int examGradeDelta = 0;
 String examResultLine = "";
-float examChance = 0.4;        // chance an exam appears after a level
+float examChance = 0.4;
 
 int currentLevel = 0;
 boolean[] got;
 int coinsThisWeek = 0;
 boolean debugHitboxes = false;
 
-// ============================================================
-// EMBEDDED IMAGES (base64 JPEG text)
-// ============================================================
 String[] IMG1 = {
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7",
   "gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8",
@@ -252,7 +280,7 @@ String[] IMG2 = {
   "x/bO7pgUUUettxx75MmdOLNKqiS6ZTKgamVefbJkyYh//9k="
 };
 
-// turns a base64 JPEG string into a PImage
+
 PImage decodeImage(String b64) {
   try {
     byte[] bytes = java.util.Base64.getDecoder().decode(b64);
@@ -269,19 +297,35 @@ PImage decodeImage(String b64) {
   }
 }
 
-// ============================================================
 void setup() {
   size(800, 600);
   frameRate(60);
+
   imgStart = decodeImage(join(IMG1, ""));
   imgOther = decodeImage(join(IMG2, ""));
-  // scale the backgrounds ONCE here so drawing them is fast
   if (imgStart != null) imgStart.resize(width, height);
   if (imgOther != null) imgOther.resize(width, height);
+
   mountainImg = loadImage("mountain.png");
-  playerImg   = loadImage("player.png");
+  playerImg = loadImage("player.png");
   platformImg = loadImage("platform_.png");
-  coinImg     = loadImage("coin_.png");
+  coinImg = loadImage("coin_.png");
+
+  coin = coinImg;                       // the asset is named coin_.png
+  player = playerImg;
+  party = loadImage("party.png");
+  food = loadImage("food.png");
+  sleep = loadImage("sleep.png");
+  homework = loadImage("homework.png");
+
+  try {
+    backgroundMusic = new SoundFile(this, "song.mp3");
+    backgroundMusic.amp(0.15);
+    backgroundMusic.loop();
+  } catch (Exception e) {
+    println("Background music could not be loaded: " + e);
+  }
+
   resetGame();
 }
 
@@ -292,47 +336,47 @@ void resetGame() {
   intHealth = 80;
   intMoney = 500;
   brokeWeeks = 0;
-  hours[0] = 56; hours[1] = 15; hours[2] = 10; hours[3] = 10; hours[4] = 20;
+  hours[0] = 56;
+  hours[1] = 15;
+  hours[2] = 10;
+  hours[3] = 10;
+  hours[4] = 20;
   intplayerX = 50;
   intplayerY = height - 100;
   gameOver = false;
   won = false;
   inExam = false;
+  examDoneThisWeek = false;
+  examGradeDelta = 0;
+  bonusCount = 0;
   screen = "start";
 }
 
 int totalHours() {
-  int t = 0;
-  for (int h : hours) t += h;
-  return t;
+  int total = 0;
+  for (int h : hours) total += h;
+  return total;
 }
 
 void draw() {
-  if (screen.equals("start"))           drawStartScreen();
-  else if (screen.equals("planner"))    drawWeekPlanner();
+  if (screen.equals("start")) drawStartScreen();
+  else if (screen.equals("planner")) drawWeekPlanner();
   else if (screen.equals("platformer")) drawPlatformer();
-  else if (screen.equals("examIntro"))  drawExamIntro();
-  else if (screen.equals("summary"))    drawSummary();
-  else if (screen.equals("end"))        drawEndScreen();
-  time(intHealth);
+  else if (screen.equals("examIntro")) drawExamIntro();
+  else if (screen.equals("summary")) drawSummary();
+  else if (screen.equals("end")) drawEndScreen();
 }
 
-// draws a full-screen background image with a dark overlay
 void drawBg(PImage img, int overlayAlpha) {
-  if (img != null) {
-    image(img, 0, 0);   // already scaled to the window size in setup()
-  } else {
-    background(40, 40, 80);
-  }
+  if (img != null) image(img, 0, 0);
+  else background(40, 40, 80);
   noStroke();
   fill(0, overlayAlpha);
   rect(0, 0, width, height);
 }
 
-// ============================================================
-// SCREENS
-// ============================================================
 void drawStartScreen() {
+  background(70, 60, 120);
   drawBg(imgStart, 130);
   fill(255);
   textAlign(CENTER, CENTER);
@@ -340,10 +384,10 @@ void drawStartScreen() {
   text("THE COLLEGE CLIMB", width / 2, 120);
   textSize(20);
   text("Reach the top of the mountain by surviving 15 weeks of college.", width / 2, 210);
-  text("Each week, split your 168 hours between sleep, class, study, work, and fun.", width / 2, 245);
-  text("Then climb to the next camp. Keep your grades, health, and money alive!", width / 2, 280);
-  text("Arrows or A/D to move, UP / W / SPACE to jump. Clear 2 levels each week.", width / 2, 315);
-  text("Watch out for SURPRISE EXAMS!", width / 2, 345);
+  text("Split your 168 hours between sleep, class, study, work, and fun.", width / 2, 245);
+  text("Then climb to the next camp. Keep your grades, health, and money up!", width / 2, 280);
+  text("Use LEFT/RIGHT or A/D to move; UP, W, or SPACE to jump.", width / 2, 315);
+  text("Grab homework, party, food, sleep and coins to boost your stats!", width / 2, 350);
   drawButton("START", 300, 400, 200, 60, 28);
 }
 
@@ -356,7 +400,8 @@ void drawWeekPlanner() {
 
   int hoursLeft = TOTAL_HOURS - totalHours();
   textSize(22);
-  if (hoursLeft < 0) fill(255, 80, 80); else fill(255);
+  if (hoursLeft < 0) fill(255, 80, 80);
+  else fill(255);
   text("Hours left: " + hoursLeft, 30, 90);
 
   textSize(20);
@@ -381,7 +426,6 @@ void drawWeekPlanner() {
 
     fill(130, 220, 90);
     stroke(0);
-    strokeWeight(2);
     rect(380, rowY, 40, 40);
     fill(0);
     textSize(28);
@@ -389,7 +433,6 @@ void drawWeekPlanner() {
   }
 
   drawButton("Next Week", 250, 500, 180, 50, 22);
-
   drawStats();
   drawMountain();
 }
@@ -420,16 +463,14 @@ void drawStats() {
 
 void drawMountain() {
   float mx = 450, my = 340, mw = 330, mh = 240;
-  if (mountainImg != null) {
-    image(mountainImg, mx, my, mw, mh);
-  } else {
+  if (mountainImg != null) image(mountainImg, mx, my, mw, mh);
+  else {
     stroke(0);
     strokeWeight(2);
     fill(110, 120, 140);
     triangle(mx, my + mh, mx + mw * 0.6, my, mx + mw, my + mh);
-    fill(255);
-    triangle(mx + mw * 0.6 - 35, my + 50, mx + mw * 0.6, my, mx + mw * 0.6 + 35, my + 50);
   }
+
   float t = (intWeeks - 1) / (float) MAX_WEEKS;
   intplayerX = int(mx + 30 + t * (mw * 0.6 - 30));
   intplayerY = int(my + mh - 20 - t * (mh - 20));
@@ -444,7 +485,6 @@ void drawMountain() {
   }
 }
 
-// weekly stats screen (uses image 1)
 void drawSummary() {
   drawBg(imgStart, 150);
   fill(255);
@@ -453,7 +493,7 @@ void drawSummary() {
   text("Week " + intWeeks + " complete!", width / 2, 90);
   textSize(22);
   for (int i = 0; i < summaryLines.length; i++) {
-    if (summaryLines[i] != null) text(summaryLines[i], width / 2, 150 + i * 40);
+    if (summaryLines[i] != null) text(summaryLines[i], width / 2, 140 + i * 40);
   }
   drawButton(gameOver ? "See result" : "Continue", 300, 480, 200, 60, 24);
 }
@@ -461,7 +501,8 @@ void drawSummary() {
 void drawEndScreen() {
   drawBg(imgOther, 0);
   noStroke();
-  if (won) fill(60, 120, 80, 190); else fill(120, 50, 60, 190);
+  if (won) fill(60, 120, 80, 190);
+  else fill(120, 50, 60, 190);
   rect(0, 0, width, height);
   fill(255);
   textAlign(CENTER, CENTER);
@@ -469,11 +510,64 @@ void drawEndScreen() {
   text(won ? "YOU REACHED THE SUMMIT!" : "GAME OVER", width / 2, 150);
   textSize(22);
   text(endMessage, width / 2, 230);
-  text("Final: Grades " + intGrades + "  Happiness " + intHappiness + "  Health " + intHealth + "  Money $" + intMoney, width / 2, 290);
+  text("Final: Grades " + intGrades + "  Happiness " + intHappiness +
+       "  Health " + intHealth + "  Money $" + intMoney, width / 2, 290);
   drawButton("Play Again", 300, 380, 200, 60, 24);
 }
 
-// intro card shown right before a surprise exam
+int[][] curPlats() {
+  return inExam ? examPlats[examIdx] : levelPlats[currentLevel];
+}
+int[][] curCoins() {
+  return inExam ? examCoins[examIdx] : levelCoins[currentLevel];
+}
+int[] curGoal() {
+  return inExam ? examGoal[examIdx] : levelGoal[currentLevel];
+}
+int[] curStart() {
+  return inExam ? examStart[examIdx] : levelStart[currentLevel];
+}
+
+void startWeekGameplay() {
+  coinsThisWeek = 0;
+  examDoneThisWeek = false;
+  examGradeDelta = 0;
+  examResultLine = "";
+  inExam = false;
+  for (int i = 0; i < bonusPicked.length; i++) bonusPicked[i] = 0;
+  loadLevel(0);
+}
+
+void placePlayer() {
+  got = new boolean[curCoins().length];
+  charX = curStart()[0];
+  charY = curStart()[1];
+  jumpSpeed = 0;
+  onGround = false;
+  walkL = false;
+  walkR = false;
+  startTime = millis();
+}
+
+void loadLevel(int lvl) {
+  inExam = false;
+  currentLevel = lvl;
+  placePlayer();
+  spawnCollectibles();                  // random stat pickups for this level
+  screen = "platformer";
+}
+
+void startExam(int nextLevel) {
+  inExam = true;
+  examDoneThisWeek = true;
+  examIdx = int(random(examNames.length));
+  pendingNext = nextLevel;
+  examTimeLeft = examSeconds[examIdx] * 60;
+  bonusCount = 0;                       // no pickups during exams
+  placePlayer();
+  screen = "examIntro";
+}
+
 void drawExamIntro() {
   drawBg(imgOther, 0);
   noStroke();
@@ -487,67 +581,21 @@ void drawExamIntro() {
   text(examNames[examIdx], width / 2, 200);
   textSize(22);
   text("Reach the flag in " + examSeconds[examIdx] + " seconds!", width / 2, 260);
-  text("Pass: +6 grades        Fail: -8 grades", width / 2, 300);
+  text("Pass: +15 all stats        Fail: all stats -30", width / 2, 300);
   drawButton("Begin Exam", 300, 380, 200, 60, 24);
 }
 
-// ============================================================
-// PLATFORMER
-// ============================================================
-// helpers that return the data for whichever level is active
-int[][] curPlats() { return inExam ? examPlats[examIdx] : levelPlats[currentLevel]; }
-int[][] curCoins() { return inExam ? examCoins[examIdx] : levelCoins[currentLevel]; }
-int[]   curGoal()  { return inExam ? examGoal[examIdx]  : levelGoal[currentLevel]; }
-int[]   curStart() { return inExam ? examStart[examIdx] : levelStart[currentLevel]; }
-
-void startWeekGameplay() {
-  coinsThisWeek = 0;
-  examDoneThisWeek = false;
-  examGradeDelta = 0;
-  examResultLine = "";
-  loadLevel(0);
-}
-
-// puts the player at the start of the active level
-void placePlayer() {
-  got = new boolean[curCoins().length];
-  charX = curStart()[0];
-  charY = curStart()[1];
-  jumpSpeed = 0;
-  onGround = false;
-  walkL = false;
-  walkR = false;
-}
-
-void loadLevel(int lvl) {
-  inExam = false;
-  currentLevel = lvl;
-  placePlayer();
-  screen = "platformer";
-}
-
-// picks a random exam and shows the intro card
-void startExam(int nextLevel) {
-  inExam = true;
-  examDoneThisWeek = true;
-  examIdx = int(random(examNames.length));
-  pendingNext = nextLevel;
-  examTimeLeft = examSeconds[examIdx] * 60;
-  placePlayer();
-  screen = "examIntro";
-}
-
-// goes to the next regular level, or ends the week
 void advance(int next) {
   if (next < levelPlats.length) loadLevel(next);
   else finishWeek();
 }
 
-// called when the player touches the flag
 void levelComplete() {
   if (inExam) {
-    examGradeDelta = 6;
-    examResultLine = examNames[examIdx] + ": PASSED  (+6 grades)";
+    intHealth = constrain(intHealth + 15, 0, 100);
+    intHappiness = constrain(intHappiness + 15, 0, 100);
+    intGrades = constrain(intGrades + 15, 0, 100);
+    examResultLine = examNames[examIdx] + ": PASSED (+15 all stats)";
     inExam = false;
     advance(pendingNext);
   } else {
@@ -557,31 +605,184 @@ void levelComplete() {
   }
 }
 
+// ============================================================
+// BONUS COLLECTIBLES
+// ============================================================
+// lower stat -> higher chance its collectible spawns (0.25 .. 0.85)
+float spawnChance(float stat) {
+  return constrain(map(stat, 0, 100, 0.85, 0.25), 0.25, 0.85);
+}
+
+// returns true if a spot is too close to one of the level's fixed coins
+boolean nearCoin(int bx, int by) {
+  int[][] coins = levelCoins[currentLevel];
+  for (int i = 0; i < coins.length; i++) {
+    if (abs(bx - coins[i][0]) < 45 && abs(by - coins[i][1]) < 45) return true;
+  }
+  return false;
+}
+
+// rolls each collectible using the current stats, then places the winners
+// on random platforms (or the ground) so they never overlap
+void spawnCollectibles() {
+  bonusCount = 0;
+
+  gradesChance    = spawnChance(intGrades);
+  happinessChance = spawnChance(intHappiness);
+  healthChance    = spawnChance(intHealth);
+  moneyChance     = spawnChance(constrain(intMoney / 10.0, 0, 100));
+  sleepChance     = spawnChance((intHealth + intHappiness) / 2.0);
+  float[] chances = {gradesChance, happinessChance, healthChance, moneyChance, sleepChance};
+
+  // every collectible rolls on its own
+  int[] winners = new int[5];
+  int w = 0;
+  int best = 0;
+  for (int i = 0; i < 5; i++) {
+    if (chances[i] > chances[best]) best = i;
+    if (random(1) < chances[i]) {
+      winners[w] = i;
+      w++;
+    }
+  }
+  // always spawn at least one: the one for the weakest stat
+  if (w == 0) {
+    winners[0] = best;
+    w = 1;
+  }
+  // shuffle so the cap does not always favor the same types
+  for (int i = w - 1; i > 0; i--) {
+    int j = int(random(i + 1));
+    int tmp = winners[i];
+    winners[i] = winners[j];
+    winners[j] = tmp;
+  }
+  int n = min(w, MAX_BONUS);
+
+  // spots: every platform except the last (the flag is there) + the ground
+  int[][] plats = levelPlats[currentLevel];
+  int slotCount = plats.length;
+  int[] slots = new int[slotCount];
+  for (int i = 0; i < slotCount - 1; i++) slots[i] = i;
+  slots[slotCount - 1] = -1;            // -1 = ground
+  for (int i = slotCount - 1; i > 0; i--) {
+    int j = int(random(i + 1));
+    int tmp = slots[i];
+    slots[i] = slots[j];
+    slots[j] = tmp;
+  }
+
+  for (int k = 0; k < n; k++) {
+    int s = slots[k];
+    int bx = 0;
+    int by = 0;
+    for (int tries = 0; tries < 15; tries++) {
+      if (s >= 0) {
+        bx = int(random(plats[s][0], plats[s][0] + plats[s][2] - 30));
+        by = plats[s][1] - 40;
+      } else {
+        bx = int(random(120, width - 100));
+        by = ground - 40;
+      }
+      if (!nearCoin(bx, by)) break;
+    }
+    bonusType[k] = winners[k];
+    bonusX[k] = bx;
+    bonusY[k] = by;
+    bonusGot[k] = false;
+  }
+  bonusCount = n;
+}
+
+// draws one collectible (sprite if loaded, simple shape otherwise)
+void drawBonus(int type, float x, float y) {
+  PImage sprite = null;
+  if (type == B_GRADES) sprite = homework;
+  else if (type == B_HAPPY) sprite = party;
+  else if (type == B_HEALTH) sprite = food;
+  else if (type == B_MONEY) sprite = coin;
+  else if (type == B_SLEEP) sprite = sleep;
+
+  if (sprite != null) {
+    image(sprite, x, y, 30, 30);
+  } else {
+    stroke(0);
+    strokeWeight(2);
+    if (type == B_GRADES) fill(240);
+    else if (type == B_HAPPY) fill(255, 120, 200);
+    else if (type == B_HEALTH) fill(240, 160, 70);
+    else if (type == B_MONEY) fill(255, 215, 0);
+    else fill(120, 160, 255);
+    rect(x, y, 30, 30);
+  }
+}
+
+// gives the stat boost for a picked-up collectible
+void applyBonus(int type) {
+  bonusPicked[type]++;
+  if (type == B_GRADES) {
+    intGrades = constrain(intGrades + 4, 0, 100);
+    pickupMsg = "+4 Grades";
+    pickupCol = color(90, 160, 255);
+  } else if (type == B_HAPPY) {
+    intHappiness = constrain(intHappiness + 6, 0, 100);
+    pickupMsg = "+6 Happiness";
+    pickupCol = color(255, 190, 40);
+  } else if (type == B_HEALTH) {
+    intHealth = constrain(intHealth + 6, 0, 100);
+    pickupMsg = "+6 Health";
+    pickupCol = color(60, 190, 60);
+  } else if (type == B_MONEY) {
+    intMoney += 50;
+    pickupMsg = "+$50";
+    pickupCol = color(40, 160, 40);
+  } else {
+    intHealth = constrain(intHealth + 4, 0, 100);
+    intHappiness = constrain(intHappiness + 4, 0, 100);
+    pickupMsg = "+4 Health  +4 Happiness";
+    pickupCol = color(110, 110, 255);
+  }
+  pickupTimer = 60;
+}
+
 void drawPlatformer() {
-  // background (image 2)
   if (imgOther != null) image(imgOther, 0, 0);
   else background(135, 190, 235);
+
   if (inExam) {
     noStroke();
     fill(200, 30, 30, 70);
     rect(0, 0, width, height);
   }
 
-  // ground
   noStroke();
   fill(120, 85, 50);
   rect(0, ground, width, height - ground);
 
   updatePlayer();
+  if (!inExam) {
+    time(intHappiness);
+    if (!screen.equals("platformer")) return;
+  } else {
+    examTimeLeft--;
+    if (examTimeLeft <= 0) {
+      intHappiness -= 30;
+      intGrades -= 30;
+      intHealth -= 30;
+      intMoney -= 300;
+      examResultLine = examNames[examIdx] + ": FAILED (-30 all stats)";
+      inExam = false;
+      advance(pendingNext);
+      return;
+    }
+  }
 
-  // platforms
   int[][] plats = curPlats();
   for (int i = 0; i < plats.length; i++) {
     int[] p = plats[i];
     cPlat(p[0], p[1], p[2], p[3]);
   }
 
-  // coins
   int[][] coins = curCoins();
   for (int i = 0; i < coins.length; i++) {
     if (!got[i]) {
@@ -595,7 +796,19 @@ void drawPlatformer() {
     }
   }
 
-  // goal flag
+  // bonus collectibles (homework / party / food / coin / sleep)
+  for (int i = 0; i < bonusCount; i++) {
+    if (!bonusGot[i]) {
+      float bob = sin(frameCount * 0.1 + i) * 3;
+      drawBonus(bonusType[i], bonusX[i], bonusY[i] + bob);
+      if (charX < bonusX[i] + 30 && charX + charLength > bonusX[i] &&
+          charY < bonusY[i] + 30 && charY + charHeight > bonusY[i]) {
+        bonusGot[i] = true;
+        applyBonus(bonusType[i]);
+      }
+    }
+  }
+
   int gx = curGoal()[0];
   int gy = curGoal()[1];
   stroke(0);
@@ -605,57 +818,51 @@ void drawPlatformer() {
   fill(255, 80, 80);
   triangle(gx, gy, gx + 30, gy + 12, gx, gy + 24);
 
-  // player
-  if (playerImg != null) {
-    image(playerImg, charX, charY, charLength, charHeight);
-  } else {
+  if (playerImg != null) image(playerImg, charX, charY, charLength, charHeight);
+  else {
     stroke(0);
     strokeWeight(2);
     fill(255, 140, 90);
     rect(charX, charY, charLength, charHeight);
   }
 
-  // exam countdown
-  if (inExam) {
-    examTimeLeft--;
-    if (examTimeLeft <= 0) {
-      examGradeDelta = -8;
-      examResultLine = examNames[examIdx] + ": FAILED  (-8 grades)";
-      inExam = false;
-      advance(pendingNext);
-      return;
-    }
+  // floating "+4 Grades" text above the player after a pickup
+  if (pickupTimer > 0) {
+    float rise = (60 - pickupTimer) * 0.6;
+    fill(pickupCol, map(pickupTimer, 0, 60, 0, 255));
+    textAlign(CENTER, BOTTOM);
+    textSize(18);
+    text(pickupMsg, charX + charLength / 2, charY - 6 - rise);
+    pickupTimer--;
   }
 
-  // reached the flag?
-  if (charX < gx + 30 && charX + charLength > gx && charY < gy + 60 && charY + charHeight > gy) {
+  if (charX < gx + 30 && charX + charLength > gx &&
+      charY < gy + 60 && charY + charHeight > gy) {
     levelComplete();
     return;
   }
 
-  // HUD
   noStroke();
   fill(255, 255, 255, 170);
   rect(0, 0, width, 62);
   fill(0);
   textAlign(LEFT, TOP);
   textSize(18);
-  if (inExam) {
-    text("SURPRISE EXAM: " + examNames[examIdx], 15, 12);
-    fill(examTimeLeft < 300 ? color(200, 0, 0) : color(0));
-    textAlign(RIGHT, TOP);
-    textSize(26);
-    text("Time: " + ceil(examTimeLeft / 60.0), width - 15, 10);
-    fill(0);
-    textAlign(LEFT, TOP);
-  } else {
-    text("Week " + intWeeks + "  -  Level " + (currentLevel + 1) + " of " + levelPlats.length + "   Coins this week: " + coinsThisWeek, 15, 12);
-  }
+  if (inExam) text("SURPRISE EXAM: " + examNames[examIdx], 15, 12);
+  else text("Week " + intWeeks + " - Level " + (currentLevel + 1) +
+            " of " + levelPlats.length + "   Coins: " + coinsThisWeek, 15, 12);
   textSize(14);
-  text("Move: LEFT / RIGHT or A / D    Jump: UP, W or SPACE    Reach the flag!", 15, 38);
+  text("Move: LEFT / RIGHT or A / D    Jump: UP, W or SPACE", 15, 38);
+  textAlign(RIGHT, TOP);
+  textSize(20);
+  if (inExam) text("Time: " + ceil(examTimeLeft / 60.0), width - 15, 10);
+  else text("Time left: " + levelTime, width - 15, 10);
 }
 
 void updatePlayer() {
+  walkSpeed = 4 + (intHealth - 80) * 0.02;
+  jumpStrength = -13.0 - (intHealth - 80) * 0.05;
+
   float prevBottom = charY + charHeight;
 
   if (walkL) charX -= walkSpeed;
@@ -676,7 +883,8 @@ void updatePlayer() {
   for (int i = 0; i < plats.length; i++) {
     int[] p = plats[i];
     boolean overlapX = charX + charLength > p[0] && charX < p[0] + p[2];
-    if (jumpSpeed >= 0 && overlapX && prevBottom <= p[1] && charY + charHeight >= p[1]) {
+    if (jumpSpeed >= 0 && overlapX &&
+        prevBottom <= p[1] && charY + charHeight >= p[1]) {
       charY = p[1] - charHeight;
       jumpSpeed = 0;
       onGround = true;
@@ -686,9 +894,8 @@ void updatePlayer() {
 
 int[] cPlat(int xpos, int ypos, int xsize, int ysize) {
   int[] platPos = {xpos, ypos, xsize, ysize};
-  if (platformImg != null) {
-    image(platformImg, xpos, ypos, xsize, ysize);
-  } else {
+  if (platformImg != null) image(platformImg, xpos, ypos, xsize, ysize);
+  else {
     stroke(0);
     strokeWeight(2);
     fill(110, 75, 40);
@@ -703,9 +910,8 @@ int[] cPlat(int xpos, int ypos, int xsize, int ysize) {
 }
 
 int[] collectible(PImage sprite, int colX, int colY) {
-  if (sprite != null) {
-    image(sprite, colX, colY, 30, 30);
-  } else {
+  if (sprite != null) image(sprite, colX, colY, 30, 30);
+  else {
     stroke(0);
     strokeWeight(2);
     fill(255, 215, 0);
@@ -718,73 +924,80 @@ int[] collectible(PImage sprite, int colX, int colY) {
     ellipseMode(CORNER);
     ellipse(colX, colY, 30, 30);
   }
-  int[] collectPos = {colX, colY};
-  return collectPos;
+  return new int[] {colX, colY};
 }
 
-// ============================================================
-// END OF WEEK
-// ============================================================
 void finishWeek() {
   walkL = false;
   walkR = false;
-  inExam = false;
 
-  int sleep = hours[0], classes = hours[1], study = hours[2], work = hours[3], fun = hours[4];
+  int sleepHours = hours[0];
+  int classHours = hours[1];
+  int studyHours = hours[2];
+  int workHours = hours[3];
+  int funHours = hours[4];
 
-  int dGrades = round((classes + study - 25) * 0.4) + examGradeDelta;
-  int dHealth = round((sleep - 50) * 0.5 - max(0, work + study - 30) * 0.3);
-  int dHappy  = round((fun - 15) * 0.5 + (sleep - 50) * 0.1 - max(0, study - 20) * 0.3) + 2;
-  int dMoney  = work * 15 - 120 - fun * 2 + coinsThisWeek * 25;
+  int dGrades = round((classHours + studyHours - 25) * 0.4) + examGradeDelta;
+  int dHealth = round((sleepHours - 50) * 0.5 -
+                      max(0, workHours + studyHours - 30) * 0.3);
+  int dHappy = round((funHours - 15) * 0.5 +
+                     (sleepHours - 50) * 0.1 -
+                     max(0, studyHours - 20) * 0.3) + 2;
+  int dMoney = workHours * 15 - 120 - funHours * 2 + coinsThisWeek * 25;
 
-  intGrades    = constrain(intGrades + dGrades, 0, 100);
-  intHealth    = constrain(intHealth + dHealth, 0, 100);
+  intGrades = constrain(intGrades + dGrades, 0, 100);
+  intHealth = constrain(intHealth + dHealth, 0, 100);
   intHappiness = constrain(intHappiness + dHappy, 0, 100);
-  intMoney    += dMoney;
+  intMoney += dMoney;
+
   if (intMoney <= 0) {
     intMoney = 0;
     brokeWeeks++;
-  } else {
-    brokeWeeks = 0;
-  }
+  } else brokeWeeks = 0;
 
-  summaryLines = new String[7];
+  summaryLines = new String[8];
   int totalCoins = 0;
   for (int i = 0; i < levelCoins.length; i++) totalCoins += levelCoins[i].length;
-  summaryLines[0] = "Coins collected: " + coinsThisWeek + " of " + totalCoins + "  (+$" + (coinsThisWeek * 25) + ")";
-  summaryLines[1] = "Grades: " + signed(dGrades) + "  (now " + intGrades + ")";
-  summaryLines[2] = "Happiness: " + signed(dHappy) + "  (now " + intHappiness + ")";
-  summaryLines[3] = "Health: " + signed(dHealth) + "  (now " + intHealth + ")";
-  summaryLines[4] = "Money: " + signed(dMoney) + "  (now $" + intMoney + ")";
-  if (examResultLine.length() > 0) summaryLines[5] = examResultLine;
-  if (brokeWeeks > 0) summaryLines[6] = "You're broke! (" + brokeWeeks + "/3 weeks)";
+  summaryLines[0] = "Coins collected: " + coinsThisWeek + " of " + totalCoins +
+                    " (+$" + (coinsThisWeek * 25) + ")";
+  summaryLines[1] = "Grades: " + signed(dGrades) + " (now " + intGrades + ")";
+  summaryLines[2] = "Happiness: " + signed(dHappy) + " (now " + intHappiness + ")";
+  summaryLines[3] = "Health: " + signed(dHealth) + " (now " + intHealth + ")";
+  summaryLines[4] = "Money: " + signed(dMoney) + " (now $" + intMoney + ")";
+
+  // list the bonus pickups grabbed this week
+  String pickups = "";
+  for (int i = 0; i < bonusPicked.length; i++) {
+    if (bonusPicked[i] > 0) {
+      if (pickups.length() > 0) pickups += ", ";
+      pickups += bonusPicked[i] + " " + bonusNames[i];
+    }
+  }
+  if (pickups.length() > 0) summaryLines[5] = "Pickups: " + pickups;
+  if (examResultLine.length() > 0) summaryLines[6] = examResultLine;
+  if (brokeWeeks > 0) summaryLines[7] = "You're broke! (" + brokeWeeks + "/3 weeks)";
 
   if (intHealth <= 0) {
-    gameOver = true; won = false; endMessage = "Your health collapsed. Time to rest!";
+    gameOver = true; won = false; endMessage = "Your health dropped too low.";
   } else if (intHappiness <= 0) {
     gameOver = true; won = false; endMessage = "You burned out completely.";
   } else if (intGrades < 30) {
-    gameOver = true; won = false; endMessage = "Your grades dropped too low - you failed out.";
+    gameOver = true; won = false; endMessage = "Your grades dropped too low.";
   } else if (brokeWeeks >= 3) {
     gameOver = true; won = false; endMessage = "You were out of money for 3 weeks straight.";
   } else if (intWeeks >= MAX_WEEKS) {
     gameOver = true; won = true; endMessage = "You survived all 15 weeks of college!";
   }
-
   screen = "summary";
 }
 
-String signed(int v) {
-  return (v >= 0 ? "+" : "") + v;
+String signed(int value) {
+  return (value >= 0 ? "+" : "") + value;
 }
 
-// ============================================================
-// INPUT
-// ============================================================
 void mousePressed() {
   if (screen.equals("start")) {
     if (isMouseOver(300, 400, 200, 60)) screen = "planner";
-
   } else if (screen.equals("planner")) {
     int hoursLeft = TOTAL_HOURS - totalHours();
     for (int i = 0; i < hours.length; i++) {
@@ -795,21 +1008,27 @@ void mousePressed() {
         hoursLeft--;
       }
     }
-    if (isMouseOver(250, 500, 180, 50) && TOTAL_HOURS - totalHours() >= 0) startWeekGameplay();
-
+    if (isMouseOver(250, 500, 180, 50) &&
+        TOTAL_HOURS - totalHours() >= 0) startWeekGameplay();
   } else if (screen.equals("examIntro")) {
-    if (isMouseOver(300, 380, 200, 60)) screen = "platformer";
-
+    if (isMouseOver(300, 380, 200, 60)) {
+      screen = "platformer";
+      startTime = millis();
+    }
   } else if (screen.equals("summary")) {
     if (isMouseOver(300, 480, 200, 60)) {
-      if (gameOver) {
-        screen = "end";
-      } else {
+      if (gameOver) screen = "end";
+      else {
         intWeeks++;
+        for (int i = 0; i < hours.length; i++) hours[i] = 0;
+        hours[0] = 56;
+        hours[1] = 15;
+        hours[2] = 10;
+        hours[3] = 10;
+        hours[4] = 20;
         screen = "planner";
       }
     }
-
   } else if (screen.equals("end")) {
     if (isMouseOver(300, 380, 200, 60)) resetGame();
   }
@@ -818,31 +1037,27 @@ void mousePressed() {
 void keyPressed() {
   if (!screen.equals("platformer")) return;
 
-  // jump: SPACE, UP arrow, or W
-  if ((key == ' ' || key == 'w' || key == 'W' || keyCode == UP) && onGround) {
+  if ((key == ' ' || keyCode == UP || key == 'w' || key == 'W') && onGround) {
     jumpSpeed = jumpStrength;
     onGround = false;
   }
-  // move right: RIGHT arrow or D
   if (keyCode == RIGHT || key == 'd' || key == 'D') walkR = true;
-  // move left: LEFT arrow or A
-  if (keyCode == LEFT || key == 'a' || key == 'A')  walkL = true;
+  if (keyCode == LEFT || key == 'a' || key == 'A') walkL = true;
+  if (key == 's' || key == 'S') save("screenshot_" + frameCount + ".png");
 }
 
 void keyReleased() {
   if (keyCode == RIGHT || key == 'd' || key == 'D') walkR = false;
-  if (keyCode == LEFT  || key == 'a' || key == 'A') walkL = false;
+  if (keyCode == LEFT || key == 'a' || key == 'A') walkL = false;
 }
 
-// ============================================================
-// HELPERS
-// ============================================================
 boolean isMouseOver(float x, float y, float w, float h) {
   return mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
 }
 
 void drawButton(String label, float x, float y, float w, float h, int ts) {
-  if (isMouseOver(x, y, w, h)) fill(255, 160, 110); else fill(255, 140, 90);
+  if (isMouseOver(x, y, w, h)) fill(255, 160, 110);
+  else fill(255, 140, 90);
   stroke(0);
   strokeWeight(3);
   rect(x, y, w, h);
@@ -852,14 +1067,36 @@ void drawButton(String label, float x, float y, float w, float h, int ts) {
   text(label, x + w / 2, y + h / 2 - 2);
 }
 
-// function that calculates the time the player has in the level
-// (println removed - printing every frame was making the game very slow)
-void time(int health){
-  int levelTime =  (health/2)- 20;
-  for (int i=0; i<levelTime; i++){
-    levelTime = levelTime - 1;
+void timeUp() {
+  walkL = false;
+  walkR = false;
+  intHappiness = max(0, intHappiness - 15);
+  intHealth = max(0, intHealth - 10);
+  intGrades = max(0, intGrades - 20);
+  intMoney = max(0, intMoney - 30);
+
+  summaryLines = new String[8];
+  summaryLines[0] = "Time ran out!";
+  summaryLines[1] = "Happiness: -15";
+  summaryLines[2] = "Health: -10";
+  summaryLines[3] = "Grades: -20";
+  summaryLines[4] = "Money: -$30";
+
+  if (intHealth <= 0 || intHappiness <= 0 || intGrades < 30) {
+    gameOver = true;
+    won = false;
+    endMessage = "You ran out of time too many times!";
   }
-  if (levelTime == 0){
-    resetGame();
+  screen = "summary";
+}
+
+void time(int happiness) {
+  int timeLimit = int((happiness * 0.15)
+              + (0.0001 * sq(happiness - 50)));
+  float elapsedTime = (millis() - startTime) / 1000;
+  levelTime = timeLimit - elapsedTime;
+  if (levelTime <= 0) {
+    timeUp();
+    return;
   }
 }
