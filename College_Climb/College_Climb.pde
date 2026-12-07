@@ -62,6 +62,11 @@ boolean onGround = false;
 boolean walkL = false;
 boolean walkR = false;
 
+float gradesChance;
+float happinessChance;
+float healthChance;
+float moneyChance;
+
 int[][][] levelPlats = {
   {
     {150, 470, 120, 20},
@@ -275,6 +280,10 @@ PImage decodeImage(String b64) {
 void setup() {
   size(800, 600);
   frameRate(60);
+  gradesChance = intMoney / 100.0 * 0.5;
+  happinessChance = intMoney / 100.0 * 0.5;
+  healthChance = intMoney / 100.0 * 0.5;
+  moneyChance = intMoney / 100.0 * 0.5;
 
   imgStart = decodeImage(join(IMG1, ""));
   imgOther = decodeImage(join(IMG2, ""));
@@ -896,5 +905,35 @@ void time(int happiness) {
   if (levelTime <= 0) {
     timeUp();
     return;
+  }
+}
+
+int activeCollectible = -1;
+
+void spawnCollectible() {
+  activeCollectible = -1;
+
+  // Roll independently for each collectible
+  float[] chances = {
+    gradesChance,
+    happinessChance,
+    healthChance,
+    moneyChance
+  };
+
+  // Store the collectibles that pass their spawn roll
+  int[] candidates = new int[4];
+  int count = 0;
+
+  for (int i = 0; i < 4; i++) {
+    if (random(1) < chances[i]) {
+      candidates[count] = i;
+      count++;
+    }
+  }
+
+  // Choose only one of the successful collectibles
+  if (count > 0) {
+    activeCollectible = candidates[int(random(count))];
   }
 }
