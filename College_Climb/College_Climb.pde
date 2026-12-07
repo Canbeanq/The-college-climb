@@ -37,7 +37,7 @@ PImage imgStart, imgOther;
 PImage coin, homework, food, player, sleep, party;
 
 int startTime;
-int levelTime;
+float levelTime;
 String screen = "start";
 
 int intWeeks, intGrades, intHappiness, intHealth, intMoney, brokeWeeks;
@@ -89,7 +89,7 @@ int[][] levelGoal = {{730, 200}, {740, 110}};
 int[][] levelStart = {{50, 510}, {50, 510}};
 
 String[] examNames = {"Midterm", "Pop Quiz", "Final Exam", "Lab Practical"};
-int[] examSeconds = {15, 15, 15, 15};
+int[] examSeconds = {10, 10, 10, 10};
 
 int[][][] examPlats = {
   {
@@ -504,7 +504,7 @@ int[] curStart() {
 void startWeekGameplay() {
   coinsThisWeek = 0;
   examDoneThisWeek = false;
-  examGradeDelta = 0;
+  examGradeDelta = 15;
   examResultLine = "";
   inExam = false;
   loadLevel(0);
@@ -551,7 +551,7 @@ void drawExamIntro() {
   text(examNames[examIdx], width / 2, 200);
   textSize(22);
   text("Reach the flag in " + examSeconds[examIdx] + " seconds!", width / 2, 260);
-  text("Pass: +6 grades        Fail: -8 grades", width / 2, 300);
+  text("Pass: +15 all stats        Fail: all stats -30", width / 2, 300);
   drawButton("Begin Exam", 300, 380, 200, 60, 24);
 }
 
@@ -562,8 +562,11 @@ void advance(int next) {
 
 void levelComplete() {
   if (inExam) {
-    examGradeDelta = 6;
-    examResultLine = examNames[examIdx] + ": PASSED (+6 grades)";
+    examGradeDelta = 15;
+    intHealth = constrain(intHealth + 15, 0, 100);
+    intHappiness = constrain(intHappiness + 15, 0, 100);
+    intGrades = constrain(intGrades + 150, 0, 1000);
+    examResultLine = examNames[examIdx] + ": PASSED (+15 all stats)";
     inExam = false;
     advance(pendingNext);
   } else {
@@ -594,8 +597,11 @@ void drawPlatformer() {
   } else {
     examTimeLeft--;
     if (examTimeLeft <= 0) {
-      examGradeDelta = -8;
-      examResultLine = examNames[examIdx] + ": FAILED (-8 grades)";
+      intHappiness -= 30;
+      intGrades -= 30;
+      intHealth -= 30;
+      intMoney -= 300;
+      examResultLine = examNames[examIdx] + ": FAILED (-30 all stats)";
       inExam = false;
       advance(pendingNext);
       return;
@@ -662,6 +668,10 @@ void drawPlatformer() {
 }
 
 void updatePlayer() {
+  walkSpeed = 4 + (intHealth - 80) * 0.02;
+  jumpStrength = -13.0 - (intHealth - 80) * 0.05;
+
+  
   float prevBottom = charY + charHeight;
 
   if (walkL) charX -= walkSpeed;
@@ -879,8 +889,9 @@ void timeUp() {
 }
 
 void time(int happiness) {
-  int timeLimit = (happiness / 3) - 5;
-  int elapsedTime = (millis() - startTime) / 1000;
+  int timeLimit = int((happiness * 0.15) 
+              + (0.0001 * sq(happiness - 50)));
+  float elapsedTime = (millis() - startTime) / 1000;
   levelTime = timeLimit - elapsedTime;
   if (levelTime <= 0) {
     timeUp();
