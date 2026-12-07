@@ -2,6 +2,16 @@
 // THE COLLEGE CLIMB
 // Plan your 168 hours each week, then climb to the next camp
 // in a platforming level (2 levels, stored in arrays).
+// THE COLLEGE CLIMB  -  combined sketch
+// Plan your 168 hours each week, then climb to the next camp
+// in a platforming level (2 levels, stored in arrays).
+//
+// Put these files in a folder named "data" next to this sketch:
+//   mountain.png, player.png, platform_.png, coin_.png
+// (Assets: https://drive.google.com/drive/folders/1zcIXtAC27vk4cGV0bXtSXd6EhIhnXZ3G)
+// If an image is missing the game draws simple shapes instead.
+//
+// Save this file in a folder called College_Climb.
 // ============================================================
 
 /** Devs: Jason Porter(jporter4@umbc.edu), Jesse Cook(jcook9@umbc.edu), Malachi Evans(mevans6@umbc.edu), Moses Nelson(ox07490@umbc.edu), Yonatan Negatu(yonatan1@umbc.edu)
@@ -300,6 +310,10 @@ PImage decodeImage(String b64) {
 void setup() {
   size(800, 600);
   frameRate(60);
+  gradesChance = intMoney / 100.0 * 0.5;
+  happinessChance = intMoney / 100.0 * 0.5;
+  healthChance = intMoney / 100.0 * 0.5;
+  moneyChance = intMoney / 100.0 * 0.5;
 
   imgStart = decodeImage(join(IMG1, ""));
   imgOther = decodeImage(join(IMG2, ""));
@@ -531,7 +545,7 @@ int[] curStart() {
 void startWeekGameplay() {
   coinsThisWeek = 0;
   examDoneThisWeek = false;
-  examGradeDelta = 0;
+  examGradeDelta = 15;
   examResultLine = "";
   inExam = false;
   for (int i = 0; i < bonusPicked.length; i++) bonusPicked[i] = 0;
@@ -592,9 +606,10 @@ void advance(int next) {
 
 void levelComplete() {
   if (inExam) {
+    examGradeDelta = 15;
     intHealth = constrain(intHealth + 15, 0, 100);
     intHappiness = constrain(intHappiness + 15, 0, 100);
-    intGrades = constrain(intGrades + 15, 0, 100);
+    intMoney = constrain(intMoney + 150, 0, 1000);
     examResultLine = examNames[examIdx] + ": PASSED (+15 all stats)";
     inExam = false;
     advance(pendingNext);
@@ -1091,8 +1106,7 @@ void timeUp() {
 }
 
 void time(int happiness) {
-  int timeLimit = int((happiness * 0.15)
-              + (0.0001 * sq(happiness - 50)));
+  int timeLimit = int((happiness * 0.15) + (0.0001 * sq(happiness - 50)));
   float elapsedTime = (millis() - startTime) / 1000;
   levelTime = timeLimit - elapsedTime;
   if (levelTime <= 0) {
